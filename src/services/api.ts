@@ -1419,4 +1419,55 @@ export const settingsApi = {
   }
 };
 
+async function downloadExcelReport(endpoint: string, fallbackFilename: string): Promise<void> {
+  const token = getCurrentUser()?.token;
+  if (!token) {
+    throw new Error('Authentication required. Please log in again.');
+  }
+
+  const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+    method: 'GET',
+    headers: getAuthHeaders(token, false)
+  });
+
+  if (!res.ok) {
+    const msg = await extractErrorMessage(res, 'Failed to generate Excel report. Please try again.');
+    throw new Error(msg);
+  }
+
+  const blob = await res.blob();
+  let filename = fallbackFilename;
+  const disposition = res.headers.get('Content-Disposition');
+  if (disposition) {
+    const utf8Match = disposition.match(/filename\*=UTF-8''([^;\n]+)/i);
+    const basicMatch = disposition.match(/filename="?([^";\n]+)"?/i);
+    if (utf8Match?.[1]) {
+      filename = decodeURIComponent(utf8Match[1].trim());
+    } else if (basicMatch?.[1]) {
+      filename = basicMatch[1].trim();
+    }
+  }
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.setAttribute('href', url);
+  link.setAttribute('download', filename);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+export const reportsApi = {
+  downloadDonationsExcel: async (): Promise<void> => {
+    const today = new Date().toISOString().slice(0, 10);
+    await downloadExcelReport('/Reports/donations-excel', `Kit_Donations_Ward_Report_${today}.xlsx`);
+  },
+  downloadSponsorshipsExcel: async (): Promise<void> => {
+    const today = new Date().toISOString().slice(0, 10);
+    await downloadExcelReport('/Reports/sponsorships-excel', `Sponsorships_Ward_Report_${today}.xlsx`);
+  }
+};
+
+
 
