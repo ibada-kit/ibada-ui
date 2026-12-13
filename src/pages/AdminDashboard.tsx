@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import type { User, ManagedUser, ManagedUserRole, LeaderboardEntry, WardLeaderboardEntry } from '../types';
-import { adminApi, donationsApi, analyticsApi, sponsorshipsApi, generateRandomPassword, type UserProgress } from '../services/api';
+import type { User, ManagedUser, ManagedUserRole, WardLeaderboardEntry } from '../types';
+import { adminApi, donationsApi, analyticsApi, sponsorshipsApi, reportsApi, generateRandomPassword, type UserProgress } from '../services/api';
 import { 
   ShieldCheck, 
   Users, 
@@ -30,7 +30,6 @@ import {
 import { ResetPasswordModal, type ResetTargetUser } from '../components/ResetPasswordModal';
 import { SponsorshipLeaderboardView } from '../components/SponsorshipLeaderboardView';
 import { ScrollableTabStrip } from '../components/ScrollableTabStrip';
-import { exportSponsorshipsToCSV } from '../utils/exportCsv';
 import { useWards } from '../hooks/useWards';
 
 interface AdminDashboardProps {
@@ -57,6 +56,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   
   const [coordinators, setCoordinators] = useState<ManagedUser[]>([]);
   const [loading, setLoading] = useState(false);
+  const [downloadingReport, setDownloadingReport] = useState<'donations' | 'sponsorships' | null>(null);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState<{ text: string; isError: boolean } | null>(null);
 
@@ -106,7 +106,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   }, [kitPrice]);
 
   // Leaderboards & Reports state
-  const [volunteers, setVolunteers] = useState<LeaderboardEntry[]>([]);
   const [wards, setWards] = useState<WardLeaderboardEntry[]>([]);
   const [adminProgress, setAdminProgress] = useState<UserProgress | null>(null);
   const [sponsorshipSummary, setSponsorshipSummary] = useState<{
@@ -128,15 +127,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const loadData = async () => {
     try {
       setLoading(true);
-      const [users, vList, wList, prog, sponLBoard] = await Promise.all([
+      const [users, wList, prog, sponLBoard] = await Promise.all([
         adminApi.getManagedUsers(),
-        donationsApi.getVolunteerLeaderboard('Admin'),
         donationsApi.getWardLeaderboard(),
         analyticsApi.getMyProgress(currentUser?.token).catch(() => null),
         sponsorshipsApi.getLeaderboard().catch(() => null)
       ]);
       setCoordinators(users);
-      setVolunteers(vList);
       setWards(wList);
       if (prog) setAdminProgress(prog);
       if (sponLBoard?.summary) {
@@ -464,36 +461,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  // Export CSV Report
-  const handleDownloadReport = () => {
-    const header = ['Ward', 'Name', 'Role', 'Kits Collected', 'Total Raised (INR)'];
-    const rows = volunteers.map(v => [
-      v.wardNumber,
-      `"${v.name}"`,
-      v.role,
-      v.kitsCollected,
-      v.totalAmount
-    ]);
-    const csvContent = 'data:text/csv;charset=utf-8,' + [header.join(','), ...rows.map(r => r.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `ibada_kit_challenge_report_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
-  // Export Detailed Sponsorships Report
-  const handleDownloadSponsorshipsReport = async () => {
+  // Export Ward-wise Excel (.xlsx) Reports (Donations & Sponsorships kept strictly separate)
+  const handleExportExcel = async (reportType: 'donations' | 'sponsorships') => {
     try {
-      setLoading(true);
-      const allSpons = await sponsorshipsApi.getSponsorships();
-      exportSponsorshipsToCSV(allSpons, 'ibada_kit_sponsorships_detailed_report');
-    } catch {
-      alert('Failed to retrieve full campaign sponsorships list.');
+      setDownloadingReport(reportType);
+      setFeedbackMsg(null);
+      if (reportType === 'donations') {
+        await reportsApi.downloadDonationsExcel();
+        setFeedbackMsg({ text: 'Kit Donations Ward Excel report (Wards 1–19) downloaded.', isError: false });
+      } else {
+        await reportsApi.downloadSponsorshipsExcel();
+        setFeedbackMsg({ text: 'Sponsorships Ward Excel report (Wards 1–19) downloaded.', isError: false });
+      }
+    } catch (err: any) {
+      setFeedbackMsg({ text: err.message || 'Failed to generate Excel report.', isError: true });
     } finally {
-      setLoading(false);
+      setDownloadingReport(null);
     }
   };
 
@@ -1840,29 +1823,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 Campaign Audit & Reports
               </h3>
               <p style={{ fontSize: '0.82rem', color: '#64748B', marginTop: 2 }}>
-                Export comprehensive donor collection reports across all 12 wards.
+                Export separate Excel (.xlsx) workbooks for Kit Donations and Sponsorships across Wards 1–19, with per-ward sheets and volunteer pending balances.
               </p>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <button
-                onClick={handleDownloadReport}
+                onClick={() => handleExportExcel('donations')}
+                disabled={downloadingReport !== null}
                 className="btn-secondary"
                 style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-                title="Export kit donations report"
+                title="Export ward-wise Kit Donations Excel report (Wards 1–19)"
               >
                 <Download size={16} />
-                <span>Kit Donations CSV</span>
+                <span>{downloadingReport === 'donations' ? 'Generating Donations...' : 'Kit Donations Excel'}</span>
               </button>
 
               <button
-                onClick={handleDownloadSponsorshipsReport}
+                onClick={() => handleExportExcel('sponsorships')}
+                disabled={downloadingReport !== null}
                 className="btn-primary"
                 style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#2C82C9' }}
-                title="Export detailed sponsorships report across all wards"
+                title="Export ward-wise Sponsorships Excel report (Wards 1–19)"
               >
                 <Download size={16} />
-                <span>Sponsorships Detailed CSV</span>
+                <span>{downloadingReport === 'sponsorships' ? 'Generating Sponsorships...' : 'Sponsorships Excel'}</span>
               </button>
             </div>
           </div>
