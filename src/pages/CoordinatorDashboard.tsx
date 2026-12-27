@@ -29,6 +29,7 @@ import { SponsoredItemsSummaryView } from '../components/SponsoredItemsSummaryVi
 import { ScrollableTabStrip } from '../components/ScrollableTabStrip';
 import { exportSponsorshipsToCSV, exportDonationsToCSV } from '../utils/exportCsv';
 import { formatKitBreakdownWithTotal } from '../utils/kitFormatters';
+import { useWards } from '../hooks/useWards';
 
 interface CoordinatorDashboardProps {
   user: User;
@@ -79,9 +80,11 @@ export const CoordinatorDashboard: React.FC<CoordinatorDashboardProps> = ({
   const [volunteersBoard, setVolunteersBoard] = useState<LeaderboardEntry[]>([]);
 
   // Add Volunteer modal / form state
+  const { wards: wardOptions } = useWards(user.panchayath || 'Madavoor');
   const [showAddVolunteer, setShowAddVolunteer] = useState(false);
   const [volFullName, setVolFullName] = useState('');
   const [volPhone, setVolPhone] = useState('');
+  const [volWard, setVolWard] = useState<number>(0);
   const [volTarget, setVolTarget] = useState(50);
   const [creatingVol, setCreatingVol] = useState(false);
   const [createMsg, setCreateMsg] = useState<{ text: string; isError: boolean } | null>(null);
@@ -191,8 +194,7 @@ export const CoordinatorDashboard: React.FC<CoordinatorDashboardProps> = ({
         if (isMounted) {
           const wardOrTeamSpons = spons.filter(s =>
             s.collectedByUserId === user.userId ||
-            s.parentUserId === user.userId ||
-            (user.wardNumber && Number(s.wardNumber) === Number(user.wardNumber))
+            s.parentUserId === user.userId
           );
           setTeamSponsorships(wardOrTeamSpons);
         }
@@ -223,6 +225,7 @@ export const CoordinatorDashboard: React.FC<CoordinatorDashboardProps> = ({
     }
 
     const defaultPass = generateRandomPassword(6);
+    const assignedWard = Number(volWard) || 0;
 
     try {
       setCreatingVol(true);
@@ -233,7 +236,7 @@ export const CoordinatorDashboard: React.FC<CoordinatorDashboardProps> = ({
           fullName: volFullName.trim(),
           phoneNumber: `+91${cleanPhone.slice(-10)}`,
           role: 'Volunteer',
-          wardNumber: 0,
+          wardNumber: assignedWard,
           targetKits: Number(volTarget),
           defaultPassword: defaultPass
         })
@@ -244,12 +247,16 @@ export const CoordinatorDashboard: React.FC<CoordinatorDashboardProps> = ({
         throw new Error(err.message || 'Failed to create volunteer on server.');
       }
 
+      const createdData = await res.json().catch(() => ({}));
+      const createdUserId = createdData.userId || createdData.UserId;
+
       setCreateMsg({ text: `Volunteer ${volFullName} created! Default password: ${defaultPass}`, isError: false });
       setTeamMembers(prev => [{
+        userId: createdUserId,
         fullName: volFullName.trim(),
         phoneNumber: `+91${cleanPhone.slice(-10)}`,
         role: 'Volunteer',
-        wardNumber: 0,
+        wardNumber: assignedWard,
         targetKits: volTarget
       }, ...prev]);
 
@@ -257,11 +264,12 @@ export const CoordinatorDashboard: React.FC<CoordinatorDashboardProps> = ({
         fullName: volFullName.trim(),
         phone: `+91${cleanPhone.slice(-10)}`,
         defaultPassword: defaultPass,
-        wardNumber: 0
+        wardNumber: assignedWard
       });
 
       setVolFullName('');
       setVolPhone('');
+      setVolWard(0);
     } catch (err: any) {
       setCreateMsg({ text: err.message || 'Failed to create volunteer on server. Please try again.', isError: true });
     } finally {
@@ -784,6 +792,24 @@ export const CoordinatorDashboard: React.FC<CoordinatorDashboardProps> = ({
                     value={volTarget}
                     onChange={(e) => setVolTarget(Number(e.target.value))}
                   />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                    Assigned Ward (1–19)
+                  </label>
+                  <select
+                    className="input-field"
+                    value={volWard}
+                    onChange={(e) => setVolWard(Number(e.target.value))}
+                  >
+                    <option value={0}>General / Drive Team (No Ward)</option>
+                    {wardOptions.map((w) => (
+                      <option key={w.wardNumber} value={w.wardNumber}>
+                        {w.wardName} (Ward {w.wardNumber})
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 

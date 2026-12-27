@@ -530,11 +530,13 @@ export const donationsApi = {
     const defaultNames: Record<number, string> = {
       1: 'Ankathayi', 2: 'Eravannur North', 3: 'Eravannur South', 4: 'Nariyachal',
       5: 'Pullaloor', 6: 'Eranhukunnu', 7: 'Rampoyil', 8: 'Madavoor',
-      9: 'Madavoormukku', 10: 'Paimbalassery', 11: 'Kottakkavayal', 12: 'Arambram'
+      9: 'Madavoormukku', 10: 'Paimbalassery', 11: 'Kottakkavayal', 12: 'Arambram',
+      13: 'Chakkalakkal', 14: 'Arambram West', 15: 'Pullikkoth', 16: 'Arankilthazham',
+      17: 'Muttanchery', 18: 'Pullorammal', 19: 'Chathanarambu'
     };
 
     // Graceful fallback if API fails or offline
-    return Array.from({ length: 12 }, (_, i) => ({
+    return Array.from({ length: 19 }, (_, i) => ({
       wardNumber: i + 1,
       wardName: defaultNames[i + 1] || `Ward ${i + 1}`,
       panchayath

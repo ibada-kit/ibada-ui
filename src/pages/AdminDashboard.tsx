@@ -76,6 +76,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   void _setNewTarget;
   const [newVolunteerAssignType, setNewVolunteerAssignType] = useState<'ward' | 'coordinator'>('ward');
   const [newAssignedCoordinatorId, setNewAssignedCoordinatorId] = useState<string>('');
+  const [newVolunteerCoordWard, setNewVolunteerCoordWard] = useState<number>(0);
 
   // Edit User Modal / Form State
   const [editingUser, setEditingUser] = useState<ManagedUser | null>(null);
@@ -195,8 +196,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             return;
           }
           assignedParent = newAssignedCoordinatorId;
-          const parentUser = coordinators.find(c => c.userId === newAssignedCoordinatorId);
-          wardToAssign = parentUser?.wardNumber || 0;
+          wardToAssign = Number(newVolunteerCoordWard) || 0;
         } else {
           wardToAssign = Number(newWard);
           const wardCoord = getActiveWardCoordinator(Number(newWard));
@@ -224,6 +224,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       
       setNewFullName('');
       setNewPhone('');
+      setNewVolunteerCoordWard(0);
       setShowAddModal(false);
     } catch (err: any) {
       setFeedbackMsg({ text: err.message || 'Failed to register user.', isError: true });
@@ -238,7 +239,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setEditFullName(user.fullName);
     setEditPhone(user.phoneNumber.replace('+91', ''));
     setEditRole((user.role === 'Admin' ? 'Coordinator' : user.role) as any);
-    setEditWard(user.wardNumber || 1);
+    setEditWard(user.role === 'WardCommittee' ? (user.wardNumber || 1) : (user.wardNumber ?? 0));
     setEditTarget(user.targetKits || 50);
     setEditAssignedParentId(user.parentUserId || '');
     setEditIsActive(user.isActive !== false);
@@ -769,6 +770,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </select>
               </div>
 
+              {newRole === 'Coordinator' && (
+                <div style={{
+                  background: '#EFF6FF',
+                  border: '1px solid #BFDBFE',
+                  borderRadius: 'var(--radius-md)',
+                  padding: '10px 12px',
+                  fontSize: '0.74rem',
+                  color: '#1E3A8A'
+                }}>
+                  Drive Coordinators operate at Panchayath level (Ward 0). Assign specific Ward numbers (1–19) on the Volunteers under this coordinator so their collections count toward each Ward's ranking and Excel report.
+                </div>
+              )}
+
               {/* SPECIFIC TO WARD COMMITTEE */}
               {newRole === 'WardCommittee' && (
                 <div>
@@ -890,8 +904,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </option>
                         ))}
                       </select>
+
+                      <div style={{ marginTop: 10 }}>
+                        <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                          Volunteer Ward Assignment (Optional for Ward Ranking)
+                        </label>
+                        <select
+                          className="input-field"
+                          value={newVolunteerCoordWard}
+                          onChange={(e) => setNewVolunteerCoordWard(Number(e.target.value))}
+                        >
+                          <option value={0}>General / Drive Team (No Ward)</option>
+                          {wardOptions.map((w) => (
+                            <option key={w.wardNumber} value={w.wardNumber}>
+                              {w.wardName} (Ward {w.wardNumber})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
                       <span style={{ display: 'block', fontSize: '0.72rem', color: '#64748B', marginTop: 4 }}>
-                        Volunteer collections will contribute directly to this coordinator's team tally.
+                        Collections will count toward this Drive Coordinator's team tally AND accumulate into the selected Ward's ranking.
                       </span>
                     </div>
                   )}
@@ -1038,6 +1071,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       value={editWard}
                       onChange={(e) => setEditWard(Number(e.target.value))}
                     >
+                      {editRole === 'Volunteer' && (
+                        <option value={0}>General / Drive Team (No Ward)</option>
+                      )}
                       {wardOptions.map((w) => {
                         const existing = getActiveWardCoordinator(w.wardNumber, editingUser.userId);
                         return (
@@ -1547,7 +1583,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               padding: '2px 8px',
                               borderRadius: 'var(--radius-full)'
                             }}>
-                              {u.role === 'Admin' ? 'System Admin' : u.role === 'WardCommittee' ? `Ward ${u.wardNumber} Lead` : u.role === 'Coordinator' ? 'Drive Coordinator' : `Volunteer (Ward ${u.wardNumber || '-'})`}
+                              {u.role === 'Admin' ? 'System Admin' : u.role === 'WardCommittee' ? `Ward ${u.wardNumber} Lead` : u.role === 'Coordinator' ? 'Drive Coordinator (All Wards)' : `Volunteer (${u.wardNumber > 0 ? `Ward ${u.wardNumber}` : 'General Drive'})`}
                             </span>
 
                             {/* Status Badge */}
